@@ -1,0 +1,151 @@
+﻿script "FTPParseDirectoryList"
+on OpenStack
+   start using this stack
+end OpenStack
+
+
+# parses a raw FTP directory listing into a multi-dimensional array for use with a data grid
+function FTPParseDirectoryList pSYST, pDirList
+   local tDirA     -- type, privs, owner, group, size, date, time, name
+   local i = 1
+   local sCurrentYear
+   
+   convert the date to dateItems
+   put item 1 of it into sCurrentYear
+   
+   try
+      switch (pSYST)
+         case "UNIXSCO"
+            # lrwxrwxrwx   1 sys            1 Apr 25  2005 pub -> .
+            # drwxrwxr-x   2 jons         176 Apr 25  2005 midnight_beach
+            # -rw-------   1 other       1153 Nov 12  2003 Makefile
+            
+            repeat for each line tLine in pDirList
+               if (tLine is EMPTY) then next repeat
+               if (the number of words of tLine < 5) then next repeat
+               set the itemDelimiter to "."
+               put char 1 of tLine into tDirA[i]["type"]
+               put char 2 to -1 of word 1 of tLine into tDirA[i]["privs"]
+               put word 3 of tLine into tDirA[i]["owner"]
+               put word 4 of tLine into tDirA[i]["size"]
+               
+               if (char -3 of word 7 of tLine = ":") then
+                  put word 5 to 6 of tLine && sCurrentYear into tDirA[i]["date"]
+                  put word 7 of tLine into tDirA[i]["time"]
+               else
+                  put word 5 to 6 of tLine && word 7 of tLine into tDirA[i]["date"]
+                  put EMPTY into tDirA[i]["time"]
+               end if
+               put word 8 to -1 of tLine into tDirA[i]["name"]
+               add 1 to i
+            end repeat
+            break
+            
+         case "WINDOWS_NT"
+            if (char 1 of pDirList is a number) then
+               # MSDOS: 06-07-05  04:37PM       <DIR>          WebPub
+               # MSDOS: 07-18-00  12:58PM                   35 welcome.txt
+               
+               repeat for each line tLine in pDirList
+                  if (tLine is EMPTY) then next repeat
+                  if (the number of words of tLine < 3) then next repeat
+                  set the itemDelimiter to "."
+                  put EMPTY into tDirA[i]["privs"]
+                  put EMPTY into tDirA[i]["owner"]
+                  put EMPTY into tDirA[i]["group"]
+                  
+                  put word 1 of tLine into tDirA[i]["date"]
+                  put word 2 of tLine into tDirA[i]["time"]
+                  if (word 3 of tLine = "<DIR>") then
+                     put "d" into tDirA[i]["type"]
+                     put 0 into tDirA[i]["size"]
+                  else
+                     put "-" into tDirA[i]["type"]
+                     put word 3 of tLine into tDirA[i]["size"]
+                  end if
+                  put word 4 to -1 of tLine into tDirA[i]["name"]
+                  add 1 to i
+               end repeat
+               break
+            end if
+            -- NOTE: Windows_NT not outputting in MSDOS format drops through to the UNIX parser
+            
+         case "UNIX"
+            # UNIX:  -rw-r--r--   1 ftpadmin ftp      39161312 Mar 20  2003 verizon.zip
+            # UNIX:  drwxr-xr-x   4 ftpuser  psaserv      4096 May 31  2005 pub
+            # WINNT: dr-xr-xr-x   1 owner    group               0 Jun  7  2005 WebPub
+            # WINNT: -r--r--r--   1 owner    group              35 Jul 18  2000 welcome.txt
+            
+            repeat for each line tLine in pDirList
+               if (tLine is EMPTY) then next repeat
+               if (the number of words of tLine < 5) then next repeat
+               set the itemDelimiter to "."
+               put char 1 of tLine into tDirA[i]["type"]
+               put char 2 to -1 of word 1 of tLine into tDirA[i]["privs"]
+               put word 3 of tLine into tDirA[i]["owner"]
+               put word 4 of tLine into tDirA[i]["group"]
+               if (char 1 of tLine = "d") then
+                  put 0 into tDirA[i]["size"]
+               else
+                  put word 5 of tLine into tDirA[i]["size"]
+               end if
+               if (char -3 of word 8 of tLine = ":") then
+                  put word 6 to 7 of tLine && sCurrentYear into tDirA[i]["date"]
+                  put word 8 of tLine into tDirA[i]["time"]
+               else
+                  put word 6 to 7 of tLine && word 8 of tLine into tDirA[i]["date"]
+                  put EMPTY into tDirA[i]["time"]
+               end if
+               put word 9 to -1 of tLine into tDirA[i]["name"]
+               add 1 to i
+            end repeat
+            break
+            
+         case "MACOS"
+            # drwxrwxrwx               folder        0 Aug 16  2000 RetroMail
+            # -rw-rw-rw-   305827      947948  1253775 Feb 11  2000 RIMS Demo v3.1
+            repeat for each line tLine in pDirList
+               if (tLine is EMPTY) then next repeat
+               if (the number of words of tLine < 5) then next repeat
+               set the itemDelimiter to "."
+               put char 1 of tLine into tDirA[i]["type"]
+               put char 2 to -1 of word 1 of tLine into tDirA[i]["privs"]
+               put EMPTY into tDirA[i]["owner"]
+               put EMPTY into tDirA[i]["group"]
+               if (word 2 of tLine = "folder") then
+                  put 0 into tDirA[i]["size"]
+                  if (char -3 of word 6 of tLine = ":") then
+                     put word 4 to 5 of tLine && sCurrentYear into tDirA[i]["date"]
+                     put word 6 of tLine into tDirA[i]["time"]
+                  else
+                     put word 4 to 5 of tLine && word 6 of tLine into tDirA[i]["date"]
+                     put EMPTY into tDirA[i]["time"]
+                  end if
+                  put word 7 to -1 of tLine into tDirA[i]["name"]
+               else
+                  put word 4 of tLine into tDirA[i]["size"]     -- this is the total size (data fork + resource fork)
+                  if (char -3 of word 7 of tLine = ":") then
+                     put word 5 to 6 of tLine && sCurrentYear into tDirA[i]["date"]
+                     put word 7 of tLine into tDirA[i]["time"]
+                  else
+                     put word 5 to 6 of tLine && word 7 of tLine into tDirA[i]["date"]
+                     put EMPTY into tDirA[i]["time"]
+                  end if
+                  put word 8 to -1 of tLine into tDirA[i]["name"]
+               end if
+               add 1 to i
+            end repeat
+            break
+            
+         case "VMS"
+            ## NOT SUPPORTED YET
+            return pDirList
+            break
+      end switch
+      
+      return tDirA
+      
+   catch tError
+      return tError
+   end try
+end FTPParseDirectoryList
